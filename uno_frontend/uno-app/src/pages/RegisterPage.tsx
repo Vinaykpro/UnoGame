@@ -33,11 +33,11 @@ export default function RegisterPage() {
     setLoading(true);
 
     try {
-        await register(username, password);
+        await register(username.toLowerCase(), password);
         setSuccess(true);
 
         setTimeout(() => {
-            navigate("/app");
+            navigate("/home");
         }, 1800);
 
     } catch (err) {

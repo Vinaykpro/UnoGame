@@ -59,13 +59,13 @@ public class GameState {
 
             for (int i = 0; i < initialCardCount; i++) {
                 if(p.getPlayerName().equals("vinaykpro")) {
-                    if(myLuck >= 70 && !hand.contains("pp8") && deck.contains("pp8")) {
+                    if(myLuck >= 40 && !hand.contains("pp8") && deck.contains("pp8")) {
                         hand.add("pp8");
                         deck.remove("pp8");
-                    } else if(myLuck >= 50 && !hand.contains("pp4") && deck.contains("pp4")) {
+                    } else if(Collections.frequency(hand, "pp4") < 2 && Collections.frequency(deck, "pp4") > 0) {
                         hand.add("pp4");
                         deck.remove("pp4");
-                    } else if(myLuck >= 40 && !hand.contains("rp2") && deck.contains("rp2")) {
+                    } else if(!hand.contains("rp2") && deck.contains("rp2")) {
                         hand.add("rp2");
                         deck.remove("rp2");
                     } else {
@@ -284,6 +284,11 @@ public class GameState {
         // 4 +4 cards
         for (int i = 0; i < 4; i++) {
             deck.add("pp4");
+        }
+
+
+        for (int i = 0; i < 2; i++) {
+            deck.add("pp8");
         }
 
         Collections.shuffle(deck);

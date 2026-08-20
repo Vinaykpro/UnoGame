@@ -18,6 +18,46 @@ import { useAuth } from "../context/AuthContext";
 import Logo from "../assets/logo.png";
 import UnoCard from "../assets/UnoCard";
 
+import n0 from "../assets/c0.png";
+import n1 from "../assets/c1.png";
+import n2 from "../assets/c2.png";
+import n3 from "../assets/c3.png";
+import n4 from "../assets/c4.png";
+import n5 from "../assets/c5.png";
+import n6 from "../assets/c6.png";
+import n7 from "../assets/c7.png";
+import n8 from "../assets/c8.png";
+import n9 from "../assets/c9.png";
+
+import psk from "../assets/psk.png";
+import prv from "../assets/prv.png";
+import wld from "../assets/wld.png";
+import p2 from "../assets/p2.png";
+import pp4 from "../assets/pp4.png";
+import pp8 from "../assets/pp8.png";
+
+import card_back from "../assets/card_back.png";
+
+const cardImages = [
+  n0,
+  n1,
+  n2,
+  n3,
+  n4,
+  n5,
+  n6,
+  n7,
+  n8,
+  n9,
+  psk,
+  prv,
+  wld,
+  p2,
+  pp4,
+  pp8,
+  card_back,
+];
+
 const API_BASE_URL = import.meta.env.VITE_API_URL + "/api";
 const WS_BASE_URL = import.meta.env.VITE_WS_URL + "/ws";
 
@@ -120,6 +160,13 @@ export default function Game2Clean() {
     g: "#20d66b",
     b: "#268cff",
   };
+
+  useEffect(() => {
+    cardImages.forEach((src) => {
+      const img = new Image();
+      img.src = src;
+    });
+  }, []);
 
   useEffect(() => {
     youRef.current = game?.you ?? user?.id ?? "";

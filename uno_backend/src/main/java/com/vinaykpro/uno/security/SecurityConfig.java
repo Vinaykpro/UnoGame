@@ -70,7 +70,10 @@ public class SecurityConfig {
                 new CorsConfiguration();
 
         configuration.setAllowedOrigins(
-                List.of("http://localhost:5173", "http://192.168.1.6:5173")
+                List.of("http://localhost:5173",
+                        "http://192.168.1.6:5173",
+                        "http://unomax.netlify.app",
+                        "https://unomax.netlify.app")
         );
 
         configuration.setAllowedMethods(
