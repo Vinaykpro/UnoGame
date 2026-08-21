@@ -1,5 +1,6 @@
 import React, {
   forwardRef,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -14,9 +15,9 @@ import {
 } from "react-router-dom";
 import { Client } from "@stomp/stompjs";
 
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/AuthContext.js";
 import Logo from "../assets/logo.png";
-import UnoCard from "../assets/UnoCard";
+import UnoCard from "../assets/UnoCard.js";
 
 import n0 from "../assets/c0.png";
 import n1 from "../assets/c1.png";
@@ -37,6 +38,7 @@ import pp4 from "../assets/pp4.png";
 import pp8 from "../assets/pp8.png";
 
 import card_back from "../assets/card_back.png";
+import { BackendContext } from "../App.js";
 
 const cardImages = [
   n0,
@@ -57,9 +59,6 @@ const cardImages = [
   pp8,
   card_back,
 ];
-
-const API_BASE_URL = import.meta.env.VITE_API_URL + "/api";
-const WS_BASE_URL = import.meta.env.VITE_WS_URL + "/ws";
 
 type Player = {
   playerId: string;
@@ -130,6 +129,12 @@ const COLOR_OPTIONS = [
 ];
 
 export default function Game2Clean() {
+
+  const backendUrl = useContext(BackendContext);
+  const API_BASE_URL = backendUrl ? `${backendUrl}/api` : import.meta.env.VITE_API_URL + "/api";
+  const WS_BASE_URL = backendUrl ? `${backendUrl.replace(/^https:/, "wss:")}/ws`
+                      : `${import.meta.env.VITE_WS_URL}/ws`;
+
   const { gameId } = useParams<{ gameId: string }>();
   const { accessToken, user } = useAuth();
   const navigate = useNavigate();
@@ -644,6 +649,7 @@ export default function Game2Clean() {
             onCardClick={handleCardClick}
             onDraw={handleDraw}
             onAnimationComplete={finishAnimation}
+            onLeave={() => setLeaveConfirmOpen(true)}
           />
         )}
 
@@ -939,6 +945,7 @@ function GameBoard({
   onCardClick,
   onDraw,
   onAnimationComplete,
+  onLeave,
 }: {
   game: GameInfo;
   animation: FlyingAnimation | null;
@@ -959,6 +966,7 @@ function GameBoard({
   ) => void;
   onDraw: () => void;
   onAnimationComplete: (id: string) => void;
+  onLeave: () => void
 }) {
     const colorInfo: Record<string, { label: string; className: string }> = {
     r: {
@@ -1272,6 +1280,16 @@ function GameBoard({
             )}
           </AnimatePresence>
           
+        </div>
+
+        {/* EXIT GAME */}
+        <div className="flex items-center justify-center py-2">
+          <button
+            onClick={onLeave}
+            className="rounded-full border border-white/10 bg-white/[0.04] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/40 transition hover:border-red-400/20 hover:bg-red-400/[0.06] hover:text-red-300"
+          >
+            Exit Game
+          </button>
         </div>
 
         {/* TURN MESSAGE */}

@@ -1,11 +1,10 @@
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/AuthContext.js";
 import React from 'react';
 
 import Logo from "../assets/logo.png"
 
 export default function Home() {
-    const API_BASE_URL = import.meta.env.VITE_API_URL + "/api";
 
     const { user, logout, accessToken } = useAuth();
     

@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { BackendContext } from "../App.js";
 
 interface User {
   id: string;
@@ -31,8 +32,6 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const ACCESS_TOKEN_KEY = "accessToken";
 const REFRESH_TOKEN_KEY = "refreshToken";
-
-const API_BASE_URL = import.meta.env.VITE_API_URL + "/api";
 
 interface AuthProviderProps {
   children: ReactNode;
@@ -95,29 +94,13 @@ function getTokenExpiry(token: string): number | null {
   return payload.exp * 1000;
 }
 
-async function fetchCurrentUser(
-  token: string
-): Promise<User> {
-  const response = await fetch(
-    `${API_BASE_URL}/auth/me`,
-    {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch user");
-  }
-
-  return await response.json();
-}
-
 export function AuthProvider({
   children,
 }: AuthProviderProps) {
+  const backendUrl = useContext(BackendContext);
+
+  const API_BASE_URL = backendUrl ? `${backendUrl}/api` : import.meta.env.VITE_API_URL + "/api";
+
   const [accessToken, setAccessToken] = useState<string | null>(
     () => localStorage.getItem(ACCESS_TOKEN_KEY)
   );
@@ -140,6 +123,26 @@ export function AuthProvider({
 
   const isAuthenticated =
     accessToken !== null && refreshToken !== null;
+
+  async function fetchCurrentUser(
+  token: string
+  ): Promise<User> {
+    const response = await fetch(
+      `${API_BASE_URL}/auth/me`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error("Failed to fetch user");
+    }
+
+    return await response.json();
+  }
 
   /*
    * Store both tokens everywhere we need them.
@@ -255,42 +258,53 @@ export function AuthProvider({
    * The new refresh token replaces the old one.
    */
   async function refresh(): Promise<boolean> {
-    const currentRefreshToken =
-      localStorage.getItem(REFRESH_TOKEN_KEY);
+  const currentRefreshToken =
+    localStorage.getItem(REFRESH_TOKEN_KEY);
 
-    if (!currentRefreshToken) {
-      return false;
-    }
+  console.log("REFRESH CALLED");
+  console.log("refresh token exists:", !!currentRefreshToken);
+  console.log("refresh URL:", `${API_BASE_URL}/auth/refresh`);
 
-    try {
-      const response = await fetch(
-        `${API_BASE_URL}/auth/refresh`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            refreshToken: currentRefreshToken,
-          }),
-        }
-      );
+  if (!currentRefreshToken) {
+    console.log("NO REFRESH TOKEN");
+    return false;
+  }
 
-      if (!response.ok) {
-        clearAuth();
-        return false;
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/auth/refresh`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          refreshToken: currentRefreshToken,
+        }),
       }
+    );
 
-      const data: AuthResponse = await response.json();
+    console.log("REFRESH STATUS:", response.status);
 
-      saveTokens(data);
-
-      return true;
-    } catch {
+    if (!response.ok) {
+      console.log("REFRESH FAILED");
       clearAuth();
       return false;
     }
+
+    const data: AuthResponse = await response.json();
+
+    console.log("REFRESH SUCCESS");
+
+    saveTokens(data);
+
+    return true;
+  } catch (error) {
+    console.log("REFRESH ERROR:", error);
+    clearAuth();
+    return false;
   }
+}
 
   /*
    * Initial authentication restoration.
@@ -302,53 +316,62 @@ export function AuthProvider({
    */
   useEffect(() => {
     async function restoreAuthentication() {
-      const storedAccessToken =
-        localStorage.getItem(ACCESS_TOKEN_KEY);
+  const storedAccessToken =
+    localStorage.getItem(ACCESS_TOKEN_KEY);
 
-      const storedRefreshToken =
-        localStorage.getItem(REFRESH_TOKEN_KEY);
+  const storedRefreshToken =
+    localStorage.getItem(REFRESH_TOKEN_KEY);
 
-      if (!storedAccessToken || !storedRefreshToken) {
-        setLoading(false);
-        return;
+  console.log("RESTORE:");
+  console.log("access token exists:", !!storedAccessToken);
+  console.log("refresh token exists:", !!storedRefreshToken);
+  console.log("API URL:", API_BASE_URL);
+
+  if (!storedAccessToken || !storedRefreshToken) {
+    console.log("NO TOKENS");
+    setLoading(false);
+    return;
+  }
+
+  const expiry = getTokenExpiry(storedAccessToken);
+
+  console.log("TOKEN EXPIRY:", expiry);
+  console.log("NOW:", Date.now());
+
+  if (expiry) {
+    if (expiry > Date.now()) {
+      try {
+        console.log("ACCESS TOKEN STILL VALID");
+
+        setAccessToken(storedAccessToken);
+        setRefreshToken(storedRefreshToken);
+
+        const currentUser = await fetchCurrentUser(
+          storedAccessToken
+        );
+
+        console.log("AUTH/ME SUCCESS:", currentUser);
+
+        setUser(currentUser);
+      } catch (error) {
+        console.log("AUTH/ME FAILED:", error);
+        console.log("TRYING REFRESH TOKEN");
+
+        await refresh();
       }
-
-      const expiry = getTokenExpiry(storedAccessToken);
-
-      /*
-       * If we can read the JWT expiry, determine whether
-       * the current access token is still usable.
-       */
-      if (expiry) {
-        const now = Date.now();
-
-        if (expiry > now) {
-          try {
-            setAccessToken(storedAccessToken);
-            setRefreshToken(storedRefreshToken);
-
-            const currentUser = await fetchCurrentUser(
-              storedAccessToken
-            );
-
-            setUser(currentUser);
-          } catch {
-            await refresh();
-          }
-
-          setLoading(false);
-          return;
-        }
-      }
-
-      /*
-       * Access token is expired or we couldn't determine
-       * its expiry, so try the refresh token.
-       */
-      await refresh();
 
       setLoading(false);
+      return;
     }
+  }
+
+  console.log("ACCESS TOKEN EXPIRED");
+  console.log("TRYING REFRESH TOKEN");
+
+  await refresh();
+
+  setLoading(false);
+}
 
     restoreAuthentication();
   }, []);

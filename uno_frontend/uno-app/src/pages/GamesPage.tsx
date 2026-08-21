@@ -1,15 +1,17 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/AuthContext.js";
 import React from 'react';
 
 import Logo from "../assets/logo.png";
-
-const API_BASE_URL = import.meta.env.VITE_API_URL + "/api";
+import { BackendContext } from "../App.js";
 
 export default function GamesPage() {
     const { logout, accessToken } = useAuth();
     const navigate = useNavigate();
+
+    const backendUrl = useContext(BackendContext);
+    const API_BASE_URL = backendUrl ? `${backendUrl}/api` : import.meta.env.VITE_API_URL + "/api";
     
     // State management for games array, loaders, and network errors
     interface GameRoom {

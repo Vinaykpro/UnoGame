@@ -1,12 +1,15 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { useAuth } from "../context/AuthContext.js";
 
 export default function ProtectedRoute() {
-
   const location = useLocation();
+  const { loading, isAuthenticated } = useAuth();
 
-  const isLoggedIn = !!localStorage.getItem("accessToken");
+  if (loading) {
+    return <div>Loading...</div>;
+  }
 
-  if (!isLoggedIn) {
+  if (!isAuthenticated) {
     return (
       <Navigate
         to="/login"
@@ -16,5 +19,5 @@ export default function ProtectedRoute() {
     );
   }
 
-  return (<Outlet />);
+  return <Outlet />;
 }
