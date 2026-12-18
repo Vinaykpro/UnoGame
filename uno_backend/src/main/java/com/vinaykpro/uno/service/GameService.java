@@ -5,6 +5,7 @@ import com.vinaykpro.uno.entity.Game;
 import com.vinaykpro.uno.entity.GamePlayer;
 import com.vinaykpro.uno.entity.User;
 import com.vinaykpro.uno.game.GameState;
+import com.vinaykpro.uno.redis.RedisGameSyncService;
 import com.vinaykpro.uno.repository.GamePlayerRepository;
 import com.vinaykpro.uno.repository.GameRepository;
 import com.vinaykpro.uno.repository.UserRepository;
@@ -29,7 +30,9 @@ public class GameService {
 
     private final WebSocketSessionRegistry sessionRegistry;
 
-    private final Map<String, GameState> activeGames;
+    private final RedisGameSyncService redisSync;
+
+    // private final Map<String, GameState> activeGames;
 
 
     public GameService(
@@ -37,15 +40,17 @@ public class GameService {
             GameRepository gameRepository,
             GamePlayerRepository gamePlayerRepository,
             SimpMessagingTemplate messagingTemplate,
-            WebSocketSessionRegistry sessionRegistry
+            WebSocketSessionRegistry sessionRegistry,
+            RedisGameSyncService redisSync
     ) {
         this.userRepository = userRepository;
         this.gameRepository = gameRepository;
         this.gamePlayerRepository = gamePlayerRepository;
         this.messagingTemplate = messagingTemplate;
         this.sessionRegistry = sessionRegistry;
+        this.redisSync = redisSync;
 
-        this.activeGames = new HashMap<>();
+        // this.activeGames = new HashMap<>();
     }
 
     @Transactional
@@ -122,7 +127,7 @@ public class GameService {
 
     @Transactional
     public ActiveGameStatus getGameStatus(UUID userId, String gameId) {
-        GameState activeGame = activeGames.getOrDefault(gameId, null);
+        GameState activeGame = redisSync.getGame(gameId);
 
         Game game = gameRepository.findById(gameId)
                 .orElseThrow(() -> new NoSuchElementException("Game not found"));
@@ -164,7 +169,7 @@ public class GameService {
 
     @Transactional
     public ActiveGameInfo getGameInfo(UUID userId, String gameId) {
-        GameState activeGame = activeGames.getOrDefault(gameId, null);
+        GameState activeGame = redisSync.getGame(gameId);
 
         gameRepository.findById(gameId)
                 .orElseThrow(() -> new NoSuchElementException("Game not found"));
@@ -225,13 +230,20 @@ public class GameService {
 
         gamePlayerRepository.save(playerX);
 
-        messagingTemplate.convertAndSend(
-                "/topic/game/" + gameId,
+        redisSync.sendToRoom(
+                gameId,
                 new WebSocketEvent(
                         WebSocketEventType.REFRESH_LOBBY,
                         getGameStatus(userId, gameId)
                 )
         );
+        // messagingTemplate.convertAndSend(
+        //         "/topic/game/" + gameId,
+        //         new WebSocketEvent(
+        //                 WebSocketEventType.REFRESH_LOBBY,
+        //                 getGameStatus(userId, gameId)
+        //         )
+        // );
 
         return HttpStatus.CREATED;
     }
@@ -255,21 +267,29 @@ public class GameService {
             if (hostId.equals(userId)) {
                 gamePlayerRepository.deleteByGameId(gameId);
                 gameRepository.delete(game);
-                activeGames.remove(gameId);
+                redisSync.removeGame(gameId);
                 hostId = null;
             } else {
                 gamePlayerRepository.deleteByUserId(player.getUser().getId());
             }
 
-            messagingTemplate.convertAndSend(
-                    "/topic/game/" + gameId,
+            redisSync.sendToRoom(
+                    gameId,
                     new WebSocketEvent(
                             WebSocketEventType.REFRESH_LOBBY,
-                            hostId != null && !hostId.equals(userId) ? getGameStatus(hostId, gameId) : "Host left, the room had been closed"
+                            hostId != null && !hostId.equals(userId)
+                                    ? getGameStatus(hostId, gameId)
+                                    : "Host left, the room had been closed"
                     )
             );
+            // messagingTemplate.convertAndSend(
+            //         "/topic/game/" + gameId,
+            //         new WebSocketEvent(
+            //                 WebSocketEventType.REFRESH_LOBBY,
+            //                 hostId != null && !hostId.equals(userId) ? getGameStatus(hostId, gameId) : "Host left, the room had been closed"
+            //         )
+            // );
         }
-
 
         return HttpStatus.CREATED;
     }
@@ -286,13 +306,17 @@ public class GameService {
         List<PlayerInfo> players = getRoomPlayers(gameId);
 
         if(players.size() != game.getMaxPlayers()) {
-            messagingTemplate.convertAndSend(
-                    "/topic/game/" + gameId,
-                    new WebSocketEvent(
-                            WebSocketEventType.INVALID_MOVE,
-                            "Not enough players to start"
-                    )
+            redisSync.sendToRoom(
+                    gameId,
+                    new WebSocketEvent(WebSocketEventType.INVALID_MOVE, "Not enough players to start")
             );
+            // messagingTemplate.convertAndSend(
+            //         "/topic/game/" + gameId,
+            //         new WebSocketEvent(
+            //                 WebSocketEventType.INVALID_MOVE,
+            //                 "Not enough players to start"
+            //         )
+            // );
             throw new UnsupportedOperationException("Not enough players to start");
         }
 
@@ -304,22 +328,27 @@ public class GameService {
 
         gameObject.initGame();
 
-        activeGames.put(gameId ,gameObject);
+        redisSync.saveGame(gameId, gameObject);
+        // activeGames.put(gameId ,gameObject);
 
         game.setStatus("PLAYING");
         gameRepository.save(game);
 
-        messagingTemplate.convertAndSend(
-                "/topic/game/" + gameId,
-                new WebSocketEvent(
-                        WebSocketEventType.GAME_STARTED,
-                        null
-                )
+        redisSync.sendToRoom(
+                gameId,
+                new WebSocketEvent(WebSocketEventType.GAME_STARTED, null)
         );
+        // messagingTemplate.convertAndSend(
+        //         "/topic/game/" + gameId,
+        //         new WebSocketEvent(
+        //                 WebSocketEventType.GAME_STARTED,
+        //                 null
+        //         )
+        // );
     }
 
     public boolean isPlayerInRoom(UUID userId, String roomId) {
-        GameState activeGame = activeGames.getOrDefault(roomId, null);
+        GameState activeGame = redisSync.getGame(roomId);//activeGames.getOrDefault(roomId, null);
 
         if(activeGame != null) {
             for (PlayerInfo gp : activeGame.getPlayers())
@@ -335,7 +364,7 @@ public class GameService {
 
     @Transactional
     public List<PlayerInfo> getRoomPlayers(String roomId) {
-        GameState activeGame = activeGames.get(roomId);
+        GameState activeGame = redisSync.getGame(roomId);
         if(activeGame != null) {
             List<PlayerInfo> players = activeGame.getPlayers();
             for (var p : players) {
@@ -367,80 +396,113 @@ public class GameService {
     public void broadcastRefresh(UUID userId, String roomId) {
         var players = getRoomPlayers(roomId);
 
-        messagingTemplate.convertAndSend(
-                "/topic/game/" + roomId,
-                new WebSocketEvent(
-                        WebSocketEventType.REFRESH_LOBBY,
-                        getGameStatus(userId, roomId)
-                )
+        redisSync.sendToRoom(
+            roomId,
+            new WebSocketEvent(
+                WebSocketEventType.REFRESH_LOBBY,
+                getGameStatus(userId, roomId)
+            )
         );
+        // messagingTemplate.convertAndSend(
+        //         "/topic/game/" + roomId,
+        //         new WebSocketEvent(
+        //                 WebSocketEventType.REFRESH_LOBBY,
+        //                 getGameStatus(userId, roomId)
+        //         )
+        // );
     }
 
     public void playCard(UUID userId, String roomId, PlayCardRequest card) {
-        GameState game = activeGames.getOrDefault(roomId, null);
+        GameState game = redisSync.getGame(roomId);
         if(game != null) {
             PlayCardResponse res = game.playCard(userId, card);
             if(res != null) {
-                messagingTemplate.convertAndSend(
-                        "/topic/game/" + roomId,
-                        new WebSocketEvent(
-                                WebSocketEventType.CARD_PLAYED,
-                                res
-                        )
-                );
+                // messagingTemplate.convertAndSend(
+                //         "/topic/game/" + roomId,
+                //         new WebSocketEvent(
+                //                 WebSocketEventType.CARD_PLAYED,
+                //                 res
+                //         )
+                // );
                 if (game.getPlayers().size() - 1 == game.getWinners().size()) {
                     game.initGame();
                     Game thisGame = gameRepository.findById(roomId).orElse(null);
                     if (thisGame != null) {
                         System.out.println("::::: GAME OVER :::::");
-                        activeGames.remove(roomId);
+                        redisSync.removeGame(roomId);
                         thisGame.setStatus("WAITING");
                         gameRepository.save(thisGame);
                     }
+                } else {
+                    redisSync.saveGame(roomId, game);
                 }
+                redisSync.sendToRoom(
+                        roomId,
+                        new WebSocketEvent(WebSocketEventType.CARD_PLAYED, res)
+                );
                 return;
             }
         }
-        messagingTemplate.convertAndSendToUser(
-                userId.toString(),
-                "/queue/game",
-                new WebSocketEvent(
-                        WebSocketEventType.INVALID_MOVE,
-                        null
-                )
+        redisSync.sendToUser(
+                userId,
+                new WebSocketEvent(WebSocketEventType.INVALID_MOVE, null)
         );
+        // messagingTemplate.convertAndSendToUser(
+        //         userId.toString(),
+        //         "/queue/game",
+        //         new WebSocketEvent(
+        //                 WebSocketEventType.INVALID_MOVE,
+        //                 null
+        //         )
+        // );
     }
 
     public void drawCard(UUID userId, String roomId) {
-        GameState game = activeGames.getOrDefault(roomId, null);
+        GameState game = redisSync.getGame(roomId);
         if(game != null) {
             DrawCardResponse res = game.drawCard(userId);
             if(res != null) {
-                messagingTemplate.convertAndSendToUser(
-                        userId.toString(),
-                        "/queue/game",
-                        new WebSocketEvent(
-                                WebSocketEventType.CARD_DRAWN,
-                                res
-                        )
+                redisSync.saveGame(roomId, game);
+                redisSync.sendToUser(
+                        userId,
+                        new WebSocketEvent(WebSocketEventType.CARD_DRAWN, res)
                 );
+
+                // Broadcast public draw event (with cards stripped) to the room
                 res.setCards(null);
-                messagingTemplate.convertAndSend(
-                        "/topic/game/" + roomId,
-                        new WebSocketEvent(
-                                WebSocketEventType.CARD_DRAWN,
-                                res
-                        )
+                redisSync.sendToRoom(
+                        roomId,
+                        new WebSocketEvent(WebSocketEventType.CARD_DRAWN, res)
                 );
+                // messagingTemplate.convertAndSendToUser(
+                //         userId.toString(),
+                //         "/queue/game",
+                //         new WebSocketEvent(
+                //                 WebSocketEventType.CARD_DRAWN,
+                //                 res
+                //         )
+                // );
+                // res.setCards(null);
+                // messagingTemplate.convertAndSend(
+                //         "/topic/game/" + roomId,
+                //         new WebSocketEvent(
+                //                 WebSocketEventType.CARD_DRAWN,
+                //                 res
+                //         )
+                // );
                 return;
             }
         }
-        messagingTemplate.convertAndSend(
-                "/topic/game/" + roomId,
-                new WebSocketEvent(
-                        WebSocketEventType.INVALID_MOVE,
-                        null
-                )
+        redisSync.sendToRoom(
+                roomId,
+                new WebSocketEvent(WebSocketEventType.INVALID_MOVE, null)
         );
+        // messagingTemplate.convertAndSend(
+        //         "/topic/game/" + roomId,
+        //         new WebSocketEvent(
+        //                 WebSocketEventType.INVALID_MOVE,
+        //                 null
+        //         )
+        // );
     }
 }

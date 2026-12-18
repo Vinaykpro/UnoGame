@@ -368,6 +368,34 @@ public class GameState {
         return winners;
     }
 
+    public int getPlayerIndex() {
+        return playerIndex;
+    }
+
+    public void setPlayerIndex(int playerIndex) {
+        this.playerIndex = playerIndex;
+    }
+
+    public void setWinners(List<UUID> winners) {
+        this.winners = winners;
+    }
+
+    public void setTopCard(String topCard) {
+        this.topCard = topCard;
+    }
+
+    public void setAllowedColor(String allowedColor) {
+        this.allowedColor = allowedColor;
+    }
+
+    public int getInitialCardCount() {
+        return initialCardCount;
+    }
+
+    public void setInitialCardCount(int initialCardCount) {
+        this.initialCardCount = initialCardCount;
+    }
+
     private enum CardType {
         NUMBER,
         SKIP,
