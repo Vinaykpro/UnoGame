@@ -2,6 +2,7 @@ package com.vinaykpro.uno.redis;
 
 import com.vinaykpro.uno.game.GameState;
 import com.vinaykpro.uno.websocket.WebSocketEvent;
+import com.vinaykpro.uno.websocket.WebSocketSessionRegistry;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
@@ -65,4 +66,35 @@ public class RedisGameSyncService {
             throw new RuntimeException("Error publishing WebSocket event to Redis", e);
         }
     }
+
+    private static final String USER_SESSION_PREFIX = "user:session:";
+
+    public void saveUser(UUID userId, WebSocketSessionRegistry.SessionInfo sessionInfo) {
+        String key = USER_SESSION_PREFIX + userId.toString();
+        try {
+            String json = objectMapper.writeValueAsString(sessionInfo);
+            redisTemplate.opsForValue().set(key, json);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to serialize SessionInfo", e);
+        }
+    }
+
+    public WebSocketSessionRegistry.SessionInfo getUser(UUID userId) {
+        String key = USER_SESSION_PREFIX + userId.toString();
+        String json = redisTemplate.opsForValue().get(key);
+        if (json == null) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json, WebSocketSessionRegistry.SessionInfo.class);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to deserialize SessionInfo", e);
+        }
+    }
+
+    public void deleteUser(UUID userId) {
+        String key = USER_SESSION_PREFIX + userId.toString();
+        redisTemplate.delete(key);
+    }
+
 }

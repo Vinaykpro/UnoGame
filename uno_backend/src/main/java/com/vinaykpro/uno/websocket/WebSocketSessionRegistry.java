@@ -1,5 +1,6 @@
 package com.vinaykpro.uno.websocket;
 
+import com.vinaykpro.uno.redis.RedisGameSyncService;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -9,30 +10,34 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class WebSocketSessionRegistry {
 
-    private final Map<UUID, SessionInfo> sessions =
-            new ConcurrentHashMap<>();
+    // private final Map<UUID, SessionInfo> sessions = new ConcurrentHashMap<>();
+
+    private final RedisGameSyncService redisService;
+
+    public WebSocketSessionRegistry(RedisGameSyncService redisService) {
+        this.redisService = redisService;
+    }
 
     public void register(UUID userId, String sessionId, String roomId) {
-        sessions.put(
+        redisService.saveUser(
                 userId,
                 new SessionInfo(sessionId, roomId)
         );
     }
 
     public SessionInfo get(UUID userId) {
-        return sessions.get(userId);
+        return redisService.getUser(userId);
     }
 
     public boolean isOnline(UUID userId) {
-        return sessions.containsKey(userId);
+        return redisService.getUser(userId) != null;
     }
 
     public void remove(UUID userId, String sessionId) {
-        sessions.computeIfPresent(userId, (id, session) ->
-                session.sessionId().equals(sessionId)
-                        ? null
-                        : session
-        );
+        SessionInfo existing = redisService.getUser(userId);
+        if (existing != null && existing.sessionId().equals(sessionId)) {
+            redisService.deleteUser(userId);
+        }
     }
 
     public record SessionInfo(
